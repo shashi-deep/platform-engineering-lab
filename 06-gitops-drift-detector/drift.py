@@ -1,6 +1,6 @@
 """Compare Kubernetes manifests in git with the live objects and print only real drift.
 
-    kubectl get deploy,svc,cm -A -l gitops=shop -o json > live.json
+    kubectl get ns,cm,svc,deploy,cronjob -A -l gitops=shop -o json > live.json
     python drift.py desired/ live.json
 
 Exit codes: 0 in sync, 1 drift, 2 bad input. It only reads files and never talks to a cluster.

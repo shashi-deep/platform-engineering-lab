@@ -14,7 +14,7 @@ uv run pytest -q .
 With a cluster:
 
 ```
-kubectl get deploy,svc,cm -A -l gitops=shop -o json > live.json
+kubectl get ns,cm,svc,deploy,cronjob -A -l gitops=shop -o json > live.json
 python drift.py desired/ live.json
 ```
 
