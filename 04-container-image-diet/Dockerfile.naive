@@ -1,0 +1,9 @@
+# The shortest file that works. The digest is only here so that the measurement can be repeated.
+ARG BASE=python:3.13-trixie@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de
+FROM ${BASE}
+WORKDIR /app
+COPY . .
+RUN pip install -r requirements.txt
+ENV LOG_FILE=/app/access.log
+EXPOSE 8080
+CMD python app.py

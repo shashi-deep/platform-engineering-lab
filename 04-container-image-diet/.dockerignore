@@ -1,0 +1,4 @@
+tests/
+*.md
+check.py
+results.json
