@@ -1,0 +1,55 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.17.3",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "module.data.aws_db_instance.orders",
+      "previous_address": "aws_db_instance.orders",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "orders",
+      "change": {
+        "actions": ["no-op"],
+        "before": {"identifier": "orders", "storage_encrypted": true},
+        "after": {"identifier": "orders", "storage_encrypted": true},
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_security_group.legacy",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "legacy",
+      "change": {
+        "actions": ["update"],
+        "before": {
+          "description": "old",
+          "ingress": [
+            {"protocol": "tcp", "from_port": 443, "to_port": 443, "cidr_blocks": ["0.0.0.0/0"]}
+          ]
+        },
+        "after": {
+          "description": "old",
+          "tags": {"team": "web"},
+          "ingress": [
+            {"protocol": "tcp", "from_port": 443, "to_port": 443, "cidr_blocks": ["0.0.0.0/0"]}
+          ]
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "aws_lambda_function.resize",
+      "mode": "managed",
+      "type": "aws_lambda_function",
+      "name": "resize",
+      "change": {
+        "actions": ["delete"],
+        "before": {"function_name": "resize"},
+        "after": null,
+        "after_unknown": {}
+      }
+    }
+  ]
+}

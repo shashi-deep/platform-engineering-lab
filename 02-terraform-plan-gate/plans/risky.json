@@ -1,0 +1,69 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.17.3",
+  "planned_values": {},
+  "resource_changes": [
+    {
+      "address": "aws_db_instance.orders",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "orders",
+      "change": {
+        "actions": ["delete", "create"],
+        "before": {"identifier": "orders", "storage_encrypted": true, "engine": "postgres"},
+        "after": {"identifier": "orders-v2", "storage_encrypted": true, "engine": "postgres"},
+        "after_unknown": {"arn": true, "endpoint": true},
+        "replace_paths": [["identifier"]]
+      }
+    },
+    {
+      "address": "aws_vpc_security_group_ingress_rule.web",
+      "mode": "managed",
+      "type": "aws_vpc_security_group_ingress_rule",
+      "name": "web",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {"ip_protocol": "tcp", "from_port": 443, "to_port": 443, "cidr_ipv4": "0.0.0.0/0"},
+        "after_unknown": {"arn": true, "id": true, "security_group_id": true}
+      }
+    },
+    {
+      "address": "aws_security_group.admin",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "admin",
+      "change": {
+        "actions": ["update"],
+        "before": {
+          "ingress": [
+            {"protocol": "tcp", "from_port": 22, "to_port": 22, "cidr_blocks": ["10.20.0.0/16"]}
+          ]
+        },
+        "after": {
+          "ingress": [
+            {
+              "protocol": "tcp",
+              "from_port": 22,
+              "to_port": 22,
+              "cidr_blocks": ["10.20.0.0/16", "0.0.0.0/1", "128.0.0.0/1"]
+            }
+          ]
+        },
+        "after_unknown": {"ingress": [{"cidr_blocks": [false, false, false]}]}
+      }
+    },
+    {
+      "address": "aws_ebs_volume.scratch",
+      "mode": "managed",
+      "type": "aws_ebs_volume",
+      "name": "scratch",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {"size": 100, "type": "gp3"},
+        "after_unknown": {"arn": true, "encrypted": true, "id": true}
+      }
+    }
+  ]
+}
