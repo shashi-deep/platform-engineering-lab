@@ -60,7 +60,8 @@ an incomplete list. cosign accepts it. Comparing the SBOM with the archive finds
 
 A key that is thrown away proves that the archive did not change between the two jobs. It does not
 prove who built it to somebody outside this workflow. For that, `ci.yml` has a job named
-`supply-chain-attest`, which uses `actions/attest` and starts by itself once the repository is public.
+`supply-chain-attest`, which uses `actions/attest` and runs on each push
+  while the repository is public.
 **It has not run yet, so treat it as untested.**
 
 ## Limits
