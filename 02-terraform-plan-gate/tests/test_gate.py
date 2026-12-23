@@ -194,6 +194,7 @@ def test_a_real_plan():
     assert {(f.rule, f.address) for f in findings} == {
         ("encryption-lost", "aws_db_instance.plain"),
         ("encryption-lost", "aws_ebs_volume.unset"),
+        ("open-ingress", "aws_security_group.dynamic_unknown"),
         ("open-ingress", "aws_security_group.inline_world"),
         ("open-ingress", "aws_vpc_security_group_ingress_rule.world"),
     }
