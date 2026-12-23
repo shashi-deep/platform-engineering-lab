@@ -1,4 +1,4 @@
-"""A small web service: POST text to /words and get a word count back."""
+"""A web service: POST text to /words and get a word count back."""
 
 import json
 import os

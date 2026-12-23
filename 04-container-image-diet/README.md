@@ -1,8 +1,8 @@
 # 04: Container image diet
 
-The shortest Dockerfile for a Python service works, and ships a compiler, a package manager and a
-shell next to that service, all running as root. This project builds the same service three ways, measures the
-images, and runs each one with a read-only filesystem and no capabilities.
+A comparison of three images for the same Python service, by size, contents and behaviour under a read-only
+filesystem with no capabilities. The shortest Dockerfile works, but it also ships a compiler, a package
+manager and a shell, and runs as root.
 
 ## Run it
 
@@ -11,7 +11,7 @@ uv run pytest -q .                 # the service itself, no Docker needed
 uv run python check.py             # needs Docker and syft
 ```
 
-To try the small image by hand:
+To try the lean image:
 
 ```
 docker build -t diet .
@@ -46,9 +46,9 @@ all checks passed
   [distroless](https://github.com/GoogleContainerTools/distroless) Python at the end.
 - `locked` means `--read-only --cap-drop ALL --security-opt no-new-privileges`.
 
-**Most of the saving comes from the base image.** Changing the base image from the full one to `slim` removes
-995.4 of the 1062.5 MB that the lean image saves. The rest of the work is less about size: it takes away
-the shell, the package manager and root.
+Most of the size saving comes from the base image. Changing it from the full one to `slim` removes 995.4 of
+the 1062.5 MB that the lean image saves. The other changes mainly remove the shell, the package manager and
+root.
 
 The naive image fails when locked down because it writes a log file next to its code. The lean one
 logs to standard output, so it needs no writable folder.
@@ -58,21 +58,21 @@ logs to standard output, so it needs no writable folder.
 1. The first stage installs the one dependency from a file with hashes, using pip on
    `python:3.13-slim-trixie`. The last stage copies only the installed files. Both have Python 3.13 on
    Debian 13, which matters as soon as a dependency has compiled parts.
-2. The service has an endpoint that says what it could do if somebody took it over: its user, its
+2. The service has an endpoint that reports what an attacker could do in this process: its user, its
    capabilities, whether there is a shell, and which folders it can write to. `check.py` reads it in
    both modes and fails if the lean image is not as strict as expected.
-3. That check found a mistake in the first version. It used the `nonroot` tag, and Docker then made
-   `/app` belong to that user, so the service could have changed its own code. Now the files belong
-   to root and the user is set last.
+3. The files belong to root and the user is set last, so the service cannot change its own code. With the
+   `nonroot` tag of the base image, Docker makes `/app` belong to that user, and the check fails.
 4. Base images are pinned by digest. A test fails if one is not.
 
 ## Limits
 
 - Size is the sum of the unpacked layers as syft reports it. The download is smaller.
-- Fewer packages means less to patch. It does not mean that the rest has no known holes, and this
+- Fewer packages means less to patch. The remaining ones can still have known vulnerabilities, and this
   project does not scan for them.
-- No shell also means no `docker exec` for debugging. Use a debug container next to it.
-- A pinned digest gets no security fixes until somebody updates it. Automate that.
-- The naive file is a bad example that I wrote, not a measurement of anybody's image.
+- Without a shell, `docker exec` cannot be used for debugging. A debug container next to it can.
+- A pinned digest gets no security fixes until it is updated, so updates need automation.
+- `Dockerfile.naive` was written as a bad example. It does not represent a published image.
+- The `/runtime` endpoint exists for this measurement and does not belong in a real service.
 
 [dive](https://github.com/wagoodman/dive) shows what each layer of an image adds.

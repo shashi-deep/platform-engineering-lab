@@ -48,7 +48,7 @@ def call(port: str, path: str, body: bytes | None = None) -> dict:
 
 
 def try_out(image: str, options: list[str]) -> dict:
-    """Start a container, use the service, and ask it what it could do if it were taken over."""
+    """Start a container, use the service, and read what its process is allowed to do."""
     name = run("docker", "run", "--detach", "--publish", "127.0.0.1::8080", *options, image)
     try:
         for _ in range(50):
