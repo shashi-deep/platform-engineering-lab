@@ -60,9 +60,10 @@ an incomplete list. cosign accepts it. Comparing the SBOM with the archive finds
 
 A key that is thrown away proves that the archive did not change between the two jobs. It does not
 prove who built it to somebody outside this workflow. For that, `ci.yml` has a job named
-`supply-chain-attest`, which uses `actions/attest` and runs on each push
-  while the repository is public.
-**It has not run yet, so treat it as untested.**
+`supply-chain-attest`, which uses `actions/attest` and `gh attestation verify`. It runs on each push while
+the repository is public. In its
+[first run](https://github.com/shashi-deep/platform-engineering-lab/actions/runs/51265332176) the
+attestation was created and verified. This route does write to the public log.
 
 ## Limits
 
