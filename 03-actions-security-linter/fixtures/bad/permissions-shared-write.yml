@@ -1,0 +1,14 @@
+name: shared-write
+on: push
+permissions:
+  contents: read
+  packages: write # finding: broad-permissions
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo test
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo publish

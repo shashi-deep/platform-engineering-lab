@@ -1,0 +1,13 @@
+name: unpinned
+on: push
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7 # finding: unpinned-action
+      - uses: example-org/setup-tool@main # finding: unpinned-action
+      - uses: docker://alpine:3.23 # finding: unpinned-action
+  reuse:
+    uses: example-org/workflows/.github/workflows/scan.yml@v1 # finding: unpinned-action

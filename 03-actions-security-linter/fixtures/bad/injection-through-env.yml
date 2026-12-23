@@ -1,0 +1,10 @@
+name: injection-through-env
+on: issues
+permissions: {}
+jobs:
+  title:
+    runs-on: ubuntu-24.04
+    env:
+      TITLE: ${{ github.event.issue.title }}
+    steps:
+      - run: echo "${{ env.TITLE }}" # finding: script-injection

@@ -1,0 +1,7 @@
+name: missing
+on: push
+jobs:
+  build: # finding: broad-permissions
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo build

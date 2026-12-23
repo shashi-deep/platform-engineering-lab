@@ -1,0 +1,8 @@
+name: write-all
+on: push
+permissions: write-all # finding: broad-permissions
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo build

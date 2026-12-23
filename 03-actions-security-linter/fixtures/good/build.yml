@@ -1,0 +1,28 @@
+name: build
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - name: Untrusted text goes through the environment and stays data
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: echo "$TITLE"
+      - name: A comparison only prints true or false
+        run: echo "${{ github.head_ref == 'main' }} ${{ contains(github.event.pull_request.title, 'wip') }}"
+      - run: echo "${{ github.event.pull_request.number }}"
+  publish:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - run: echo publish
