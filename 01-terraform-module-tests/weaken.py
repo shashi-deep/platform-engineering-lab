@@ -2,7 +2,7 @@
 
     terraform init && python weaken.py
 
-A green test suite proves little if it stays green when the module is broken. This needs Terraform.
+This shows whether each protection has a test that fails without it. It needs Terraform.
 """
 
 import re

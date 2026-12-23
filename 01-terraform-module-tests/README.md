@@ -1,12 +1,12 @@
 # 01: Terraform module tests
 
-A Terraform module can look secure in review and still accept an insecure setting, or lose a
-protection in a later edit. This is a small private S3 bucket module with tests that need no AWS
-account, and a script that breaks the module on purpose to see whether the tests notice.
+A module for a private S3 bucket, with tests that need no AWS account. They catch two problems that a review
+can miss: a module that accepts an insecure setting, and one that loses a protection in a later edit. A
+script removes one protection at a time and checks that the tests notice.
 
 ## Run it
 
-Needs Terraform 1.9 or newer and Python 3. There is no local AWS call: the provider is mocked.
+Needs Terraform 1.9 or newer and Python 3. The provider is mocked, so there are no calls to AWS.
 
 ```
 terraform init
@@ -21,7 +21,7 @@ published checksums.
 
 `terraform test` passes 14 runs. Six check the result, for example that the bucket policy denies
 plain HTTP for the bucket and for its objects. Seven pass an insecure value and succeed only if
-the module refuses it. One checks that the escape hatch for throwaway buckets works.
+the module refuses it. One checks that an unprotected bucket may still use `force_destroy`.
 
 | Insecure input | Refused by |
 | --- | --- |
@@ -31,8 +31,8 @@ the module refuses it. One checks that the escape hatch for throwaway buckets wo
 | `force_destroy` on a protected bucket | `force_destroy` |
 | A bucket name with dots | `name` |
 
-A passing test says little if it would also pass on a broken module. `weaken.py` makes 17 copies,
-each with one protection removed, and runs the tests on every copy:
+`weaken.py` checks the tests themselves. It makes 17 copies of the module, each with one protection
+removed, and runs the tests on every copy:
 
 ```
 unchanged module: all tests pass
@@ -45,8 +45,9 @@ caught  role/.+$
 17 of 17 weakenings caught
 ```
 
-The second line of each pair is the test that failed. I wrote both the tests and the weakenings, so
-17 of 17 means that every listed protection has a test, not that the module has no other weakness.
+The second line of each pair is the test that failed. The weakenings were written together with the tests,
+so 17 of 17 shows that every listed protection has a test. It does not show that the module has no other
+weakness.
 
 ## How it works
 
@@ -61,8 +62,8 @@ The second line of each pair is the test that failed. I wrote both the tests and
 
 ## Limits
 
-- Mocks prove what the module asks for, not what AWS does with it. A bad ARN or a policy that AWS
-  rejects would pass here. Run one real apply in a sandbox account before trusting a module.
+- Mocks show what the module asks for. How AWS responds is not tested: a bad ARN or a policy that AWS
+  rejects would pass here. No real apply was run.
 - S3 has blocked public access and disabled ACLs on new buckets
   [since April 2023](https://aws.amazon.com/about-aws/whats-new/2023/04/amazon-s3-security-best-practices-buckets-default/).
   The module still sets both, so that a later change shows up in a plan.
