@@ -68,6 +68,11 @@ def test_only_newly_opened_ranges_count():
     assert risks(change("aws_security_group", ["create"], None, sg("10.0.0.0/8"))) == []
 
 
+def test_private_ranges_are_not_the_world():
+    for cidr in ("10.0.0.0/8", "fc00::/7"):
+        assert not gate.is_world(cidr)
+
+
 def test_egress_is_not_ingress():
     rule = {"type": "egress", "protocol": "-1", "cidr_blocks": ["0.0.0.0/0"]}
     assert risks(change("aws_security_group_rule", ["create"], None, rule)) == []
@@ -86,6 +91,16 @@ def test_lost_encryption():
     assert risks(change(kind, ["create"], None, off)) == ["creates it without storage_encrypted"]
     assert risks(change(kind, ["update"], off, off)) == []
     assert risks(change(kind, ["update"], off, on)) == []
+
+
+def test_encryption_flags_stored_as_text():
+    def flags(at_rest):
+        return {"at_rest_encryption_enabled": at_rest, "transit_encryption_enabled": True}
+
+    kind = "aws_elasticache_replication_group"
+    assert risks(change(kind, ["create"], None, flags("true"))) == []
+    lost = risks(change(kind, ["delete", "create"], flags("true"), flags("false")))
+    assert "turns off at_rest_encryption_enabled" in lost
 
 
 def test_bucket_falling_back_from_kms():
@@ -111,6 +126,16 @@ def test_a_group_without_inline_rules_is_not_an_unknown_opening():
     assert gate.find_risks(plan({"name": {}})) == []
     assert len(gate.find_risks(plan({"ingress": {}}))) == 1
     assert len(gate.find_risks({"resource_changes": [item]})) == 1
+
+
+def test_an_unknown_range_in_a_dynamic_block_is_blocked():
+    """Terraform leaves dynamic blocks out of the configuration part of the plan."""
+    unknown = {"ingress": [{"cidr_blocks": [True]}]}
+    item = change("aws_security_group", ["create"], None, sg(None), unknown)
+    resource = {"address": "aws_security_group.x", "expressions": {"name": {}}}
+    config = {"root_module": {"resources": [resource]}}
+    found = gate.find_risks({"resource_changes": [item], "configuration": config})
+    assert [f.change for f in found] == ["opens tcp/22 to a range not known until apply"]
 
 
 PLAN = {

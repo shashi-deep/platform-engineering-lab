@@ -67,12 +67,13 @@ jobs:
           terraform -chdir=real init -input=false -lockfile=readonly
           terraform -chdir=real plan -input=false -out=tfplan
           terraform -chdir=real show -json tfplan > "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/plan.json" # plans/real.json is a formatted copy of this
       - name: Check the real plan
         run: |
           code=0
           uv run python gate.py "$RUNNER_TEMP/plan.json" | tee findings.txt || code=$?
           test "$code" -eq 1
-          test "$(grep -c '^BLOCKED' findings.txt)" -eq 4
+          test "$(grep -c '^BLOCKED' findings.txt)" -eq 5
 
   actions-security-linter:
     if: ${{ !inputs.project || inputs.project == '03' }}

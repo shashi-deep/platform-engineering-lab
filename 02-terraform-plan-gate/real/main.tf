@@ -51,6 +51,24 @@ resource "aws_security_group" "inline_world" {
   }
 }
 
+resource "aws_eip" "office" {
+  domain = "vpc"
+}
+
+resource "aws_security_group" "dynamic_unknown" {
+  name = "dynamic-unknown"
+
+  dynamic "ingress" {
+    for_each = [22]
+    content {
+      protocol    = "tcp"
+      from_port   = ingress.value
+      to_port     = ingress.value
+      cidr_blocks = ["${aws_eip.office.public_ip}/32"] # not known until apply
+    }
+  }
+}
+
 resource "aws_ebs_volume" "encrypted" {
   availability_zone = "us-east-1a"
   size              = 10
@@ -60,6 +78,15 @@ resource "aws_ebs_volume" "encrypted" {
 resource "aws_ebs_volume" "unset" {
   availability_zone = "us-east-1a"
   size              = 10
+}
+
+resource "aws_elasticache_replication_group" "encrypted" {
+  replication_group_id       = "encrypted"
+  description                = "Both encryption flags on"
+  node_type                  = "cache.t4g.micro"
+  num_cache_clusters         = 1
+  at_rest_encryption_enabled = true
+  transit_encryption_enabled = true
 }
 
 resource "aws_db_instance" "plain" {

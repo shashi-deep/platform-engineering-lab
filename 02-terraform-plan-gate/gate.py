@@ -18,7 +18,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-# Deleting one of these loses data. Extend the list for your own estate.
+# Deleting one of these loses data. Extend the list for other resource types.
 STATEFUL = {
     "aws_db_instance", "aws_docdb_cluster", "aws_dynamodb_table", "aws_ebs_volume",
     "aws_efs_file_system", "aws_elasticache_replication_group", "aws_kms_key",
@@ -39,6 +39,7 @@ ENCRYPTION_FLAGS = {
 S3_ENCRYPTION = "aws_s3_bucket_server_side_encryption_configuration"
 MAX_EXCEPTION_DAYS = 180
 UNKNOWN = "a range not known until apply"
+PRIVATE_IPV6 = ipaddress.ip_network("fc00::/7")
 
 
 class Untrusted(Exception):
@@ -90,7 +91,7 @@ def is_set_in_config(plan: dict, address: str, argument: str) -> bool:
 def is_world(cidr: str) -> bool:
     """True for 0.0.0.0/0 and ::/0, and for halves such as 0.0.0.0/1 that add up to them."""
     network = ipaddress.ip_network(cidr, strict=False)
-    return network.prefixlen < 8 and not network.is_private
+    return network.prefixlen < 8 and network != PRIVATE_IPV6
 
 
 def ports(rule: dict) -> str:
@@ -136,19 +137,24 @@ def s3_algorithms(values: dict | None) -> set[str]:
     }
 
 
+def is_on(value) -> bool:
+    """The AWS provider stores some optional booleans as the text "true"."""
+    return value is True or value == "true"
+
+
 def encryption_losses(kind: str, change: dict) -> list[str]:
     before, after = change.get("before"), change.get("after")
     if kind == S3_ENCRYPTION:
         was_kms = any(str(name).startswith("aws:kms") for name in s3_algorithms(before))
         still_kms = any(str(name).startswith("aws:kms") for name in s3_algorithms(after))
         if was_kms and not still_kms:
-            return ["replaces your KMS key with the S3 default encryption"]
+            return ["replaces the KMS key with the S3 default encryption"]
         return []
     if after is None:
         return []
     lost = []
     for flag in ENCRYPTION_FLAGS.get(kind, ()):
-        if after.get(flag) is True or (before and before.get(flag) is not True):
+        if is_on(after.get(flag)) or (before and not is_on(before.get(flag))):
             continue
         if has_unknown((change.get("after_unknown") or {}).get(flag)):
             lost.append(f"{flag} is unset or unknown, so the plan cannot show it is on")
@@ -171,8 +177,8 @@ def find_risks(plan: dict) -> list[Finding]:
         if actions in (["no-op"], ["read"], ["forget"]):
             continue
         unknown = change.get("after_unknown") or {}
-        if not is_set_in_config(plan, address, "ingress"):  # AWS adds none, so none is unknown
-            unknown = unknown | {"ingress": None}
+        if unknown.get("ingress") is True and not is_set_in_config(plan, address, "ingress"):
+            unknown = unknown | {"ingress": None}  # no inline rules, and AWS adds none
         opened = openings(kind, change.get("after"), unknown)
         for text in sorted(opened - openings(kind, change.get("before"), {})):
             findings.append(Finding("open-ingress", address, text))

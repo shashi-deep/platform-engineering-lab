@@ -1,8 +1,8 @@
 # 02: Terraform plan gate
 
-`terraform plan` ends with a line such as "3 to add, 1 to change, 1 to destroy". That line looks the
-same whether the plan replaces a test function or the orders database. This gate reads the plan as
-JSON and blocks the changes that lose data, open a port to the world, or drop encryption.
+A gate that reads a Terraform plan as JSON and blocks changes that lose data, open a port to the world, or
+drop encryption. The summary line at the end of `terraform plan` does not show these: "3 to add, 1 to
+change, 1 to destroy" looks the same for a test function and for the orders database.
 
 ## Run it
 
@@ -11,7 +11,7 @@ uv run python demo.py          # needs no Terraform and no AWS account
 uv run pytest -q .
 ```
 
-With your own plan:
+With another plan:
 
 ```
 terraform plan -out tfplan && terraform show -json tfplan > plan.json
@@ -43,26 +43,27 @@ exit code 1
 `0.0.0.0/1` and `128.0.0.0/1` together are the whole internet, so a check for `0.0.0.0/0` alone
 misses them. The rest of the demo adds a reviewed exception for port 443 and shows a safe plan.
 
-The demo plans are written by hand. CI also makes a real plan with the AWS provider 6.75.0 from
-[real/main.tf](real/main.tf), which has 4 risky resources and 3 safe ones. The gate finds those 4.
+The demo plans are synthetic. CI also makes a real plan with the AWS provider 6.75.0 from
+[real/main.tf](real/main.tf), which has 5 risky resources and 5 safe ones. The gate finds those 5.
 A copy is saved in [plans/real.json](plans/real.json) and used in the tests.
 
 ## How it works
 
-- **Only new risk counts.** A security group that was already open does not block an unrelated tag.
-- **Unknown is not safe.** If a range is only known at apply time, the gate blocks it and says so.
-  The one case it lets through is a security group with no inline rules. The provider marks that as
-  unknown too, so the gate looks at the configuration part of the plan to tell them apart. The real
-  plan showed the need for this.
-- **An exception approves one exact change.** It holds the rule, the address and the text of the
-  change, a reason, a reviewer and an end date at most 180 days away. Approving port 443 does not
-  approve port 22. A malformed exceptions file stops the gate.
-- **The wrong file is refused.** `terraform show -json` on a state file has a version number as well,
-  but no plan. The gate exits 2.
+- Only new risk counts. A security group that was already open does not block an unrelated tag.
+- If a range is only known at apply time, the gate blocks it and says so. The provider also marks the
+  rules of a security group with no inline rules as unknown. The gate lets that case through, after a look at
+  the configuration part of the plan.
+- An exception approves one exact change. It holds the rule, the address and the text of the change, a
+  reason, a reviewer and an end date at most 180 days away. Approving port 443 does not approve port 22. A
+  malformed exceptions file stops the gate.
+- `terraform show -json` on a state file has a version number as well, but no plan. The gate refuses it and
+  exits 2.
 
 ## Limits
 
-- The gate cannot know that somebody reviewed an exception. Protect the file with
+- A `dynamic "ingress"` block with a `for_each` that is not known until apply is let through. Terraform leaves
+  dynamic blocks out of the configuration part, so it looks the same as a group with no inline rules.
+- The gate cannot know that an exception was really reviewed. Protect the file with
   [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
   and required review, and run the gate from the main branch.
 - It knows 13 stateful AWS types and 6 with an encryption flag. Everything else passes. Extend the
@@ -75,7 +76,6 @@ A copy is saved in [plans/real.json](plans/real.json) and used in the tests.
 
 [Conftest](https://github.com/open-policy-agent/conftest) runs Rego policies over plan JSON.
 [Checkov](https://github.com/bridgecrewio/checkov) and [Trivy](https://github.com/aquasecurity/trivy)
-have large rule sets for Terraform. For a team, start with one of those. This one is small enough
-to read in full.
+have large rule sets for Terraform and are the better starting point for a team.
 
 Source: [Terraform JSON plan format](https://developer.hashicorp.com/terraform/internals/json-format).
