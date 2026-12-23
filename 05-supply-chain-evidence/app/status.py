@@ -1,4 +1,4 @@
-"""Print a service status table. Only here to have something to package."""
+"""Print a service status table. This is the program that gets packaged."""
 
 from rich.console import Console
 from rich.table import Table

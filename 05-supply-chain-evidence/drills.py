@@ -24,8 +24,8 @@ def edit_signed_sbom(bundle: Path, target: Path) -> None:
 
 
 def main(folder: Path) -> int:
-    ours, stranger = folder / "ours", folder / "stranger"
-    for key in (ours, stranger):
+    ours, unknown = folder / "ours", folder / "unknown"
+    for key in (ours, unknown):
         evidence.run("cosign", "generate-key-pair", "--output-key-prefix", str(key))
 
     good, one_bit, backdoor = (folder / f"{name}.tar.gz" for name in ("good", "bit", "backdoor"))
@@ -34,14 +34,17 @@ def main(folder: Path) -> int:
     content[len(content) // 2] ^= 1
     one_bit.write_bytes(content)
     source = gzip.decompress(good.read_bytes())
-    backdoor.write_bytes(gzip.compress(source.replace(b'"worker", "ok"', b'"worker", "OK"')))
+    edited = source.replace(b'"worker", "ok"', b'"worker", "OK"')
+    if edited == source:
+        raise SystemExit("the line to edit is not in app/status.py")
+    backdoor.write_bytes(gzip.compress(edited))
 
     sbom = evidence.describe(good)
     no_rich = sbom | {"packages": [item for item in sbom["packages"] if item["name"] != "rich"]}
     signed = {}
     for name, archive, contents, key in (
         ("good", good, sbom, ours),
-        ("stranger", backdoor, sbom, stranger),
+        ("unknown", backdoor, sbom, unknown),
         ("incomplete", good, no_rich, ours),
         ("other", backdoor, sbom, ours),
     ):
@@ -54,12 +57,12 @@ def main(folder: Path) -> int:
         ("nothing changed", good, "good"),
         ("one bit of the archive flipped", one_bit, "good"),
         ("a source file edited and the archive rebuilt", backdoor, "good"),
-        ("the edited archive signed with a stranger's key", backdoor, "stranger"),
+        ("the edited archive signed with an unknown key", backdoor, "unknown"),
         ("the evidence of another archive", good, "other"),
         ("the SBOM edited after signing", good, "edited"),
         ("a well signed SBOM that leaves out a package", good, "incomplete"),
     ]
-    surprises = 0
+    unexpected = 0
     for number, (title, archive, evidence_name) in enumerate(drills):
         try:
             count = evidence.verify(archive, signed[evidence_name], ours.with_suffix(".pub"))
@@ -67,9 +70,9 @@ def main(folder: Path) -> int:
         except evidence.Rejected as reason:
             verdict = f"REJECTED  {reason}"
         print(f"{title}\n    {verdict}")
-        surprises += verdict.startswith("ACCEPTED") != (number == 0)
-    print(f"{len(drills) - surprises} of {len(drills)} drills ended as they should")
-    return 1 if surprises else 0
+        unexpected += verdict.startswith("ACCEPTED") != (number == 0)
+    print(f"{len(drills) - unexpected} of {len(drills)} drills ended as they should")
+    return 1 if unexpected else 0
 
 
 if __name__ == "__main__":
