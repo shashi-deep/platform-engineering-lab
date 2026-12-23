@@ -1,0 +1,7 @@
+# name       sha256                                                            url
+actionlint   8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+cosign       51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe  https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64
+kind         aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+kubectl      9a1b55af2795b25dd288dbef62387db9b5530087ab918d28c6ad067f2e3cb07c  https://dl.k8s.io/release/v1.37.3/bin/linux/amd64/kubectl
+syft         8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8  https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz
+terraform    c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510  https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip
