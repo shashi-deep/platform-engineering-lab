@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-# Text that a stranger can choose, from GitHub's script injection guide.
+# Text that an outsider can choose, from GitHub's script injection guide.
 # https://docs.github.com/en/actions/concepts/security/script-injections
 UNTRUSTED = [
     path.split(".")
@@ -124,8 +124,9 @@ def injections(text: Text, tainted_env: set[str]) -> Iterator[tuple[int, str]]:
                 break
 
 
-def tainted_names(env: dict) -> dict[str, bool]:
-    return {name.lower(): any(True for _ in injections(text, set())) for name, text in env.items()}
+def tainted_names(env: dict, outer: set[str]) -> dict[str, bool]:
+    """Which variables hold untrusted text, directly or copied from a tainted outer variable."""
+    return {name.lower(): any(True for _ in injections(text, outer)) for name, text in env.items()}
 
 
 def check_uses(uses: Text) -> str | None:
@@ -156,7 +157,8 @@ def check_permissions(workflow: dict) -> Iterator[tuple[int, str]]:
 
 def check_step(step: dict, env: dict[str, bool], triggers: set) -> Iterator[tuple[int, str, str]]:
     uses, run, inputs = step.get("uses"), step.get("run"), mapping(step.get("with"))
-    names = env | tainted_names(mapping(step.get("env")))
+    outer = {name for name, bad in env.items() if bad}
+    names = env | tainted_names(mapping(step.get("env")), outer)
     tainted = {name for name, bad in names.items() if bad}
     script = inputs.get("script") if (uses or "").startswith("actions/github-script@") else None
     for code in (run, script):
@@ -194,7 +196,7 @@ def check_workflow(source: str, file: str = "workflow.yml") -> list[Finding]:
     triggers = {on} if isinstance(on, Text) else set(on or ())
     found = [(line, "broad-permissions", text) for line, text in check_permissions(workflow)]
     for job in map(mapping, workflow["jobs"].values()):
-        env = tainted_names(mapping(workflow.get("env")) | mapping(job.get("env")))
+        env = tainted_names(mapping(workflow.get("env")) | mapping(job.get("env")), set())
         if job.get("uses") and (problem := check_uses(job["uses"])):
             found.append((job["uses"].line, "unpinned-action", problem))
         for step in map(mapping, job.get("steps") or []):
@@ -214,7 +216,7 @@ def main(paths: list[str]) -> int:
     for path in files:
         try:
             findings += check_workflow(path.read_text("utf-8"), path.as_posix())
-        except (OSError, ValueError, yaml.YAMLError) as error:
+        except (OSError, TypeError, ValueError, yaml.YAMLError) as error:
             print(f"{path.as_posix()}: cannot check: {error}")
             broken += 1
     for item in findings:

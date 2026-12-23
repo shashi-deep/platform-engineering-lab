@@ -33,7 +33,7 @@ def run_step(workflow: str) -> None:
         print(f"  output  {line}")
 
 
-print(f"A stranger opens a pull request with this title:\n  {TITLE}")
+print(f"A pull request from outside the project has this title:\n  {TITLE}")
 for name, workflow in (("unsafe", UNSAFE), ("fixed", SAFE)):
     print(f"\n=== {name} workflow")
     run_step(workflow)

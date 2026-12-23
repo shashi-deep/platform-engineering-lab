@@ -51,7 +51,7 @@ def test_untrusted_text_is_found_however_it_is_written(expression):
         "'github.head_ref'",
     ],
 )
-def test_text_a_stranger_cannot_choose_is_left_alone(expression):
+def test_text_an_outsider_cannot_choose_is_left_alone(expression):
     assert not any(lint.is_untrusted(name, set()) for name in lint.references(expression))
 
 
@@ -68,6 +68,25 @@ jobs:
       - {run: "echo ${{ env.TITLE }}"}
 """
     assert [item.line for item in lint.check_workflow(source)] == [10]
+
+
+def test_a_list_where_text_belongs_is_an_error_and_not_a_finding(tmp_path):
+    (tmp_path / "a.yml").write_text("on: push\njobs: {a: {steps: [{run: [a]}]}}", "utf-8")
+    assert lint.main([str(tmp_path)]) == 2
+
+
+def test_a_copy_of_a_tainted_variable_is_tainted():
+    source = """
+on: issues
+permissions: {}
+env: {TITLE: "${{ github.event.issue.title }}"}
+jobs:
+  a:
+    runs-on: ubuntu-24.04
+    steps:
+      - {run: "echo ${{ env.COPY }}", env: {COPY: "${{ env.TITLE }}"}}
+"""
+    assert [item.message.split()[0] for item in lint.check_workflow(source)] == ["env.copy"]
 
 
 def test_a_write_permission_shared_by_one_job_is_not_shared():

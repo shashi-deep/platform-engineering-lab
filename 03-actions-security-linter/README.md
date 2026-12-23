@@ -1,11 +1,12 @@
 # 03: GitHub Actions security linter
 
-A workflow file can hand repository access to a stranger in one line. This linter finds four common
-ways: actions that are not pinned, permissions that are too broad, untrusted text pasted into a
-script, and pull request code run with secrets in reach.
+A linter for workflow mistakes that give an outsider access to a repository: actions that are not pinned,
+permissions that are too broad, untrusted text pasted into a script, and pull request code run with secrets
+in reach. One line in a workflow file is enough for each of them.
 
-It is a study of the problem in under 250 lines. **For real use, run
-[zizmor](https://github.com/zizmorcore/zizmor).** The comparison below shows why.
+It implements the four rules in one file to show how they work.
+[zizmor](https://github.com/zizmorcore/zizmor) covers far more and is the tool to use in practice. The
+comparison below shows the difference.
 
 ## Run it
 
@@ -21,7 +22,7 @@ The demo runs one workflow step the way GitHub does, with a hostile pull request
 the unsafe and the fixed version:
 
 ```
-A stranger opens a pull request with this title:
+A pull request from outside the project has this title:
   fix typo"; echo "INJECTED: this ran as a command
 
 === unsafe workflow
@@ -49,15 +50,15 @@ fixed commit. The table counts files with at least one finding. zizmor runs with
 | script-injection | 0 | 16 | 0 | 0 |
 | pull-request-target | 0 | 3 | no such rule | 0 |
 
-- **Script injection is where zizmor is ahead.** None of those 16 files pastes in one of the values
-  from GitHub's list of untrusted input, which is all that this linter and actionlint look for.
-  zizmor also follows step outputs, workflow inputs and variables. An output can carry a stranger's
-  text, so those are real gaps here.
-- **Trigger use.** zizmor reports any workflow that uses `pull_request_target`, `workflow_run` or
-  `issue_comment`. This one waits for a step that visibly fetches pull request code.
-- **The extra file** is a template that zizmor rejects as invalid, because of its placeholders.
-- The first run of this comparison had 6 more permission findings than zizmor, all on workflows with
-  a single job. A permission cannot be shared by one job, so I changed the rule.
+- This linter misses all 16 files with a script injection finding from zizmor. None of them pastes in one of
+  the values from GitHub's list of untrusted input, which is all that this linter and actionlint look for.
+  zizmor also follows step outputs, workflow inputs and variables. An output can carry text from an
+  outsider, so those are real gaps here.
+- zizmor reports any workflow that uses `pull_request_target`, `workflow_run` or `issue_comment`. This linter
+  only reports a step that visibly fetches pull request code.
+- The extra unpinned file is a template that zizmor rejects as invalid, because of its placeholders.
+- The permission rule was adjusted after a first comparison. It had reported 6 more files than zizmor, all
+  with a single job, where a permission cannot be shared between jobs.
 
 This is a comparison of four rules. zizmor 1.33.1 documents more than 40 audits.
 
@@ -74,6 +75,7 @@ This is a comparison of four rules. zizmor 1.33.1 documents more than 40 audits.
 ## Limits
 
 - Workflow files only. It does not read composite actions, or follow outputs from step to step.
+- In a folded block (`run: >`), the reported line can be an earlier line of the same block.
 - GitHub now also offers a
   [lockfile for actions](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles),
   which covers what SHA pins miss. This linter does not know about it.
