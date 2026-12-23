@@ -1,7 +1,7 @@
 [project]
 name = "platform-engineering-lab"
 version = "0.1.0"
-description = "Six small, runnable DevOps projects, each proving one thing"
+description = "Automated checks for Terraform, CI workflows, container images, build artifacts and GitOps"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["pyyaml>=6.0.3"]
