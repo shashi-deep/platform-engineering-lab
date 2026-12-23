@@ -1,0 +1,83 @@
+# Leaves out fields that the API server fills in, and sets false and 0 where it drops or keeps them.
+# cluster_check.sh applies this and expects no drift.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: defaults
+  namespace: shop
+  labels:
+    gitops: defaults
+spec:
+  replicas: 0
+  minReadySeconds: 0
+  selector:
+    matchLabels:
+      app: defaults
+  template:
+    metadata:
+      labels:
+        app: defaults
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: false
+      serviceAccountName: default
+      containers:
+        - name: web
+          image: registry.k8s.io/pause:3.10.1
+          tty: false
+          ports:
+            - containerPort: 8080
+          env:
+            - name: EMPTY
+              value: ""
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 0
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: false
+            - name: scratch
+              mountPath: /scratch
+      volumes:
+        - name: config
+          configMap:
+            name: web-config
+        - name: scratch
+          emptyDir: {}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: defaults
+  namespace: shop
+  labels:
+    gitops: defaults
+data:
+  EMPTY: ""
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: defaults
+  namespace: shop
+  labels:
+    gitops: defaults
+spec:
+  type: NodePort
+  publishNotReadyAddresses: false
+  selector:
+    app: defaults
+  ports:
+    - port: 80

@@ -111,6 +111,65 @@ def test_amounts(git, live, same):
     assert (drift.compare("Deployment", git, live, path) == []) is same
 
 
+def test_probe_defaults_are_ignored_and_other_values_are_not(desired, live):
+    container(desired)["readinessProbe"] = {"httpGet": {"path": "/", "port": 8080}}
+    container(live)["readinessProbe"] = {
+        "httpGet": {"path": "/", "port": 8080, "scheme": "HTTP"},
+        "timeoutSeconds": 1,
+        "periodSeconds": 10,
+        "successThreshold": 1,
+        "failureThreshold": 3,
+    }
+    assert paths(desired, live) == []
+    container(live)["readinessProbe"]["failureThreshold"] = 300
+    assert paths(desired, live) == [
+        "spec.template.spec.containers[web].readinessProbe.failureThreshold"
+    ]
+
+
+def test_a_service_without_a_target_port(tmp_path):
+    (tmp_path / "service.yaml").write_text(
+        "{kind: Service, metadata: {name: web}, spec: {ports: [{port: 80}]}}", "utf-8"
+    )
+    desired = drift.load_desired(tmp_path)
+    for target, expected in ((80, []), (81, ["spec.ports[80].targetPort"])):
+        port = {"port": 80, "protocol": "TCP", "targetPort": target}
+        live = {"Service/web": {"kind": "Service", "metadata": {"name": "web"}}}
+        live["Service/web"]["spec"] = {"ports": [port]}
+        assert paths(desired, live, "Service/web") == expected
+
+
+def test_a_removed_false_is_drift_unless_the_server_drops_it(desired, live):
+    container(desired)["securityContext"] = {"allowPrivilegeEscalation": False}
+    container(desired)["tty"] = False
+    assert paths(desired, live) == ["spec.template.spec.containers[web].securityContext"]
+    container(live)["securityContext"] = {"readOnlyRootFilesystem": True}
+    assert set(paths(desired, live)) == {
+        "spec.template.spec.containers[web].securityContext.allowPrivilegeEscalation",
+        "spec.template.spec.containers[web].securityContext.readOnlyRootFilesystem",
+    }
+
+
+def test_an_empty_value_in_a_config_map_counts():
+    def objects(**data):
+        return {"ConfigMap/a": {"kind": "ConfigMap", "metadata": {"name": "a"}, "data": data}}
+
+    assert paths(objects(X="1"), objects(X="1", Y=""), "ConfigMap/a") == ["data.Y"]
+    assert paths(objects(X="1", Y=""), objects(X="1"), "ConfigMap/a") == ["data.Y"]
+
+
+def test_an_empty_variable_is_stored_without_its_value(desired, live):
+    container(desired)["env"] = [{"name": "EMPTY", "value": ""}]
+    container(live)["env"] = [{"name": "EMPTY"}]
+    assert paths(desired, live) == []
+
+
+@pytest.mark.parametrize("text", ["just text", "{kind: Service, metadata: {name: a}, spec: }"])
+def test_a_file_that_is_not_a_manifest_is_an_error_and_not_drift(tmp_path, text):
+    (tmp_path / "a.yaml").write_text(text, "utf-8")
+    assert drift.main([str(tmp_path), str(HERE / "live" / "clean.json")]) == 2
+
+
 def test_ignored_field(desired, live):
     live[DEPLOYMENT]["spec"]["replicas"] = 7
     assert len(list(drift.report(desired, live, set()))) == 1

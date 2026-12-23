@@ -23,6 +23,7 @@ import yaml
 MISSING = object()
 POD = r"(Deployment|CronJob):.*template\.spec\."
 CONTAINER = POD + r"(initC|c)ontainers\[[^]]*\]\."
+PROBE = CONTAINER + r"(liveness|readiness|startup)Probe\."
 
 # Set by the API server or a controller. Skipped unless git sets the field too.
 SERVER_SET = re.compile(
@@ -33,6 +34,7 @@ SERVER_SET = re.compile(
     r"|Deployment:metadata\.annotations\[deployment\.kubernetes\.io/revision\]"
     r"|Namespace:spec\.finalizers"
     r"|Service:spec\.(clusterIPs?|ipFamilies|ipFamilyPolicy|ports\[[^]]*\]\.nodePort)"
+    rf"|{POD}serviceAccount"  # an old copy of serviceAccountName
 )
 # Filled in when git leaves the field out. Any other value was put there by someone.
 DEFAULTS = [
@@ -43,7 +45,8 @@ DEFAULTS = [
         (r"Deployment:spec\.revisionHistoryLimit", 10),
         (r"Deployment:spec\.strategy\.type", "RollingUpdate"),
         (r"Deployment:spec\.strategy\.rollingUpdate\.max(Surge|Unavailable)", "25%"),
-        (r"Service:spec\.internalTrafficPolicy", "Cluster"),
+        (r"Service:spec\.allocateLoadBalancerNodePorts", True),
+        (r"Service:spec\.(ex|in)ternalTrafficPolicy", "Cluster"),
         (r"Service:spec\.sessionAffinity", "None"),
         (r"Service:spec\.type", "ClusterIP"),
         (r"CronJob:spec\.concurrencyPolicy", "Allow"),
@@ -54,12 +57,27 @@ DEFAULTS = [
         (POD + r"restartPolicy", "Always"),
         (POD + r"schedulerName", "default-scheduler"),
         (POD + r"terminationGracePeriodSeconds", 30),
+        (POD + r"volumes\[[^]]*\]\.(configMap|secret|projected|downwardAPI)\.defaultMode", 0o644),
+        (CONTAINER + r"env\[[^]]*\]\.valueFrom\.fieldRef\.apiVersion", "v1"),
         (CONTAINER + r"imagePullPolicy", "IfNotPresent"),
         (CONTAINER + r"terminationMessagePath", "/dev/termination-log"),
         (CONTAINER + r"terminationMessagePolicy", "File"),
+        (PROBE + r"httpGet\.scheme", "HTTP"),
+        (PROBE + r"(timeoutSeconds|successThreshold)", 1),
+        (PROBE + r"periodSeconds", 10),
+        (PROBE + r"failureThreshold", 3),
         (r"\w+:.*\bports\[[^]]*\]\.protocol", "TCP"),
     ]
 ]
+# The API server does not store false or 0 for these. For any other field, a missing false is drift.
+DROPPED_WHEN_ZERO = {
+    "hostIPC", "hostNetwork", "hostPID", "hostPort", "initialDelaySeconds", "minReadySeconds",
+    "paused", "publishNotReadyAddresses", "readOnly", "stdin", "stdinOnce", "tty",
+}  # fmt: skip
+# Empty text is stored in these maps. In other fields the API server drops it.
+MAP_ENTRY = re.compile(
+    r".*\b(data|labels|annotations|selector|matchLabels|nodeSelector)(\.[^.[]+|\[[^]]+\])"
+)
 # Lists whose items have a name, so that a new order is not a change.
 LIST_KEYS = {
     "containers": "name",
@@ -111,7 +129,7 @@ def children(value: dict | list, path: str) -> dict[str, object]:
 
 def without_server_fields(kind: str, live, path: str) -> object:
     """What is left of a live value that git does not mention. MISSING means nothing is."""
-    if live in ({}, [], "", None) or SERVER_SET.fullmatch(f"{kind}:{path}"):
+    if live in ({}, [], None) or SERVER_SET.fullmatch(f"{kind}:{path}"):
         return MISSING
     if any(live == value and rule.fullmatch(f"{kind}:{path}") for rule, value in DEFAULTS):
         return MISSING
@@ -125,12 +143,21 @@ def without_server_fields(kind: str, live, path: str) -> object:
     return {key: item for key, item in zip(live, kept, strict=True) if item is not MISSING}
 
 
+def is_dropped(git, path: str) -> bool:
+    """True if the API server leaves this value out of the live object."""
+    if git in (False, 0):
+        return path.rpartition(".")[2] in DROPPED_WHEN_ZERO
+    if git == "":
+        return not MAP_ENTRY.fullmatch(path)
+    return not git
+
+
 def compare(kind: str, git, live, path: str = "") -> list[Change]:
     if git is MISSING or git is None:
         extra = without_server_fields(kind, live, path)
         return [] if extra is MISSING else [Change(path, MISSING, extra)]
     if live is MISSING:
-        return [Change(path, git, MISSING)] if git else []  # the server drops empty values
+        return [] if is_dropped(git, path) else [Change(path, git, MISSING)]
     if isinstance(git, dict | list) and type(git) is type(live):
         ours, theirs = children(git, path), children(live, path)
         return [
@@ -154,6 +181,9 @@ def load_desired(folder: Path) -> dict[str, dict]:
         for item in filter(None, yaml.safe_load_all(file.read_text("utf-8"))):
             for key, text in (item.pop("stringData", None) or {}).items():
                 item.setdefault("data", {})[key] = base64.b64encode(text.encode()).decode()
+            if item.get("kind") == "Service":
+                for port in item.get("spec", {}).get("ports") or []:
+                    port.setdefault("targetPort", port["port"])  # as the server does
             name = object_name(item)
             if name in objects:
                 raise ValueError(f"{name} is in git twice")
@@ -210,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         desired, live = load_desired(args.desired), load_live(args.live)
         blocks = list(report(desired, live, set(args.ignore)))
-    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, yaml.YAMLError) as error:
         print(f"ERROR    {type(error).__name__}: {error}")
         return 2
     print("\n".join([*blocks, f"{len(blocks)} of {len(desired.keys() | live.keys())} drifted"]))

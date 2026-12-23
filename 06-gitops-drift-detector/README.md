@@ -1,8 +1,8 @@
 # 06: GitOps drift detector
 
-Somebody changes a live Kubernetes object by hand and git no longer describes what is running. A
-plain diff does not help, because the API server adds many fields that git never had. This tool
-ignores what the server fills in and prints what a person or another tool changed.
+A tool that compares Kubernetes manifests in git with the live objects and prints what a person or another
+tool changed. A plain diff cannot show that, because the API server adds many fields that git never had. This
+tool knows those fields and leaves them out.
 
 ## Run it
 
@@ -58,32 +58,36 @@ CI repeats this on a new cluster. After `kubectl set env deployment/web DEBUG=1`
 `kubectl diff -f desired` exits 0 and prints nothing. `kubectl apply` exits 0 too, and the variable
 stays. The detector reports it.
 
-That is how apply is meant to work. It
+Apply works this way by design. It
 [keeps fields that the manifest never set](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/#merge-patch-calculation),
-so that an autoscaler can own `replicas`, for example. `kubectl diff` answers "what would apply
-change?". This tool answers "what is running that git does not mention?".
+so that an autoscaler can own `replicas`, for example. `kubectl diff` shows what apply would change. This
+tool also shows what is running and is not in git.
 
 ## How it works
 
 - Every live field is either in git, set by the server, a known default, or drift. A field that the
-  tool has never heard of counts as drift, so a gap in its tables gives noise, not silence.
+  tool does not know counts as drift, so a default missing from its tables gives a false report.
 - A default counts only with its default value. `imagePullPolicy: IfNotPresent` is ignored, `Never`
   is reported.
 - Containers, variables, ports and volumes are matched by name, so a new order is not a change. The
   order of `args` still matters.
 - `0.5Gi` and `512Mi` are the same amount.
+- The server does not store `false` or `0` for fields such as `hostNetwork`. For other fields, such as
+  `allowPrivilegeEscalation: false`, a missing value is reported.
 - Secret values are never printed, only the name of the key that differs.
 - `--ignore Deployment/shop/web:spec.replicas` accepts a field that something else owns.
 
 ## Limits
 
-- The table of defaults covers Deployment, Service, ConfigMap, Secret, CronJob and Namespace. Other
-  kinds will show their defaults as drift until you add them.
+- The table of defaults covers the common fields of Deployment, Service, ConfigMap, Secret, CronJob and
+  Namespace. Defaults of other kinds and fields are reported as drift until they are added.
+- The manifests must set `metadata.namespace`. Without it, an object is reported as missing in the cluster and
+  as extra in git.
 - With a `latest` tag the server picks `imagePullPolicy: Always`, which is reported unless git sets it.
-- An extra object is found only if it has the label you select on.
+- An extra object is found only if it has the label that the `kubectl get` command selects.
 - Objects are matched by kind, namespace and name, not by API group.
 - It does not say who made a change. `metadata.managedFields` could, and is not read here.
 
-For real use, look at [Argo CD](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/) or
-[Flux](https://fluxcd.io/flux/components/kustomize/kustomizations/), which watch a cluster all the
-time and can put it back.
+[Argo CD](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/) and
+[Flux](https://fluxcd.io/flux/components/kustomize/kustomizations/) watch a cluster all the time and can also
+revert the changes.

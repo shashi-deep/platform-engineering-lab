@@ -8,9 +8,9 @@ cd "$(dirname "$0")"
 
 [[ "$(kubectl config current-context)" == kind-* ]] || { echo "not a kind cluster"; exit 2; }
 
-record() {
+record() { # record NAME [LABEL]
   kubectl get namespaces,configmaps,services,deployments,cronjobs --all-namespaces \
-    --selector gitops=shop --output json > "$out/$1.json"
+    --selector "gitops=${2:-shop}" --output json > "$out/$1.json"
 }
 expect() { # expect CODE COMMAND...
   local wanted="$1" code=0
@@ -27,14 +27,26 @@ echo "=== nothing has been touched"
 record clean
 expect 0 python drift.py desired "$out/clean.json"
 
-echo "=== somebody adds a variable by hand"
+echo "=== fields that the server fills in or drops"
+kubectl apply --filename tests/defaults
+record defaults defaults
+expect 0 python drift.py tests/defaults "$out/defaults.json"
+
+echo "=== a false and an empty text that the server keeps are removed by hand"
+kubectl patch deployment defaults --namespace shop --type json --patch \
+  '[{"op": "remove", "path": "/spec/template/spec/automountServiceAccountToken"}]'
+kubectl patch configmap defaults --namespace shop --patch '{"data": {"EMPTY": null}}'
+record removed defaults
+expect 1 python drift.py tests/defaults "$out/removed.json"
+
+echo "=== a variable is added by hand"
 kubectl set env --namespace shop deployment/web DEBUG=1
 expect 0 kubectl diff --filename desired
 expect 0 kubectl apply --filename desired
 record extra-env
 expect 1 python drift.py desired "$out/extra-env.json"
 
-echo "=== and then a few more things"
+echo "=== more changes by hand"
 kubectl scale --namespace shop deployment/web --replicas 5
 kubectl patch configmap web-config --namespace shop --patch '{"data": {"LOG_LEVEL": "debug"}}'
 kubectl delete cronjob report --namespace shop
