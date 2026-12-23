@@ -1,7 +1,7 @@
 # platform-engineering-lab
 
-Automated checks for infrastructure code, CI workflows, container images, build artifacts and GitOps
-deployments. Each project takes a mistake that is easy to miss in review, reproduces it, and tests a control
+Automated checks for infrastructure code, CI workflows, container images, build artifacts, GitOps deployments
+and database migrations. Each project takes a mistake that is easy to miss in review, reproduces it, and tests a control
 that catches it.
 
 | Project | Problem | Approach and result |
@@ -12,6 +12,7 @@ that catches it.
 | [04-container-image-diet](04-container-image-diet) | Images ship a compiler, a shell and root | The same service in three images, run locked down. From 1122.7 MB to 60.2 MB, mostly because of the base image |
 | [05-supply-chain-evidence](05-supply-chain-evidence) | A build artifact can change before it is deployed | A signed SBOM that a second job verifies. 6 of 6 tampered cases were rejected |
 | [06-gitops-drift-detector](06-gitops-drift-detector) | Manual changes hide among fields that the server adds | A diff that knows the server's fields. It reports a hand-added variable that `kubectl diff` does not show |
+| [07-schema-migration-locks](07-schema-migration-locks) | A one-line `ALTER TABLE` can stop every query on the table | A runner with a lock timeout and retries, and a tracer that shows what a migration locks. The longest read fell from 5,003 ms to 201 ms |
 
 ## Run it
 
@@ -24,7 +25,7 @@ uv run python 03-actions-security-linter/demo.py      # needs bash
 uv run python 06-gitops-drift-detector/demo.py
 ```
 
-The other three need Terraform, Docker, or cosign and syft. Each README has the commands.
+The others need Terraform, Docker, PostgreSQL, or cosign and syft. Each README has the commands.
 
 ## Layout and CI
 

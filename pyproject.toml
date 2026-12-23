@@ -1,13 +1,14 @@
 [project]
 name = "platform-engineering-lab"
 version = "0.1.0"
-description = "Automated checks for Terraform, CI workflows, container images, build artifacts and GitOps"
+description = "Automated checks for Terraform, CI workflows, images, build artifacts, GitOps and migrations"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["pyyaml>=6.0.3"]
 
 [dependency-groups]
 dev = [
+    "psycopg[binary]>=3.2",
     "pytest>=8",
     "ruff",
     "waitress==3.0.2",
@@ -25,6 +26,7 @@ pythonpath = [
     "04-container-image-diet",
     "05-supply-chain-evidence",
     "06-gitops-drift-detector",
+    "07-schema-migration-locks",
 ]
 
 [tool.ruff]
