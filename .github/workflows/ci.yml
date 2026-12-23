@@ -1,0 +1,230 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Run one project only, for example 03. Empty runs them all.
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_LOCKED: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  terraform-module-tests:
+    if: ${{ !inputs.project || inputs.project == '01' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: 01-terraform-module-tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ../ci/install.sh terraform
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test
+      - name: Weaken the module and check that the tests notice
+        run: python3 weaken.py
+
+  terraform-plan-gate:
+    if: ${{ !inputs.project || inputs.project == '02' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: 02-terraform-plan-gate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+      - run: uv run pytest -q .
+      - run: uv run python demo.py
+      - run: ../ci/install.sh terraform
+      - name: Make a real plan, without an AWS account
+        run: |
+          terraform -chdir=real init -input=false -lockfile=readonly
+          terraform -chdir=real plan -input=false -out=tfplan
+          terraform -chdir=real show -json tfplan > "$RUNNER_TEMP/plan.json"
+      - name: Check the real plan
+        run: |
+          code=0
+          uv run python gate.py "$RUNNER_TEMP/plan.json" | tee findings.txt || code=$?
+          test "$code" -eq 1
+          test "$(grep -c '^BLOCKED' findings.txt)" -eq 4
+
+  actions-security-linter:
+    if: ${{ !inputs.project || inputs.project == '03' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+      - name: Lint all Python in this repository
+        run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run pytest -q 03-actions-security-linter
+      - run: uv run python 03-actions-security-linter/demo.py
+      - name: Check this workflow with all three tools
+        run: |
+          ci/install.sh actionlint
+          uv run python 03-actions-security-linter/lint.py .github/workflows
+          uv run --group compare zizmor --offline .github/workflows
+          "$RUNNER_TEMP/tools/actionlint"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: actions/starter-workflows
+          ref: e3c451d60f119b71caebf13c98ac45da6e15b4b7
+          path: starter-workflows
+          persist-credentials: false
+      - name: Compare the three tools
+        run: |
+          uv run --group compare python 03-actions-security-linter/compare.py 03-actions-security-linter/fixtures
+          uv run --group compare python 03-actions-security-linter/compare.py starter-workflows
+
+  container-image-diet:
+    if: ${{ !inputs.project || inputs.project == '04' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+      - run: uv run pytest -q 04-container-image-diet
+      - run: ci/install.sh syft
+      - run: uv run python 04-container-image-diet/check.py
+
+  supply-chain-build:
+    if: ${{ !inputs.project || inputs.project == '05' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: 05-supply-chain-evidence
+    outputs:
+      public-key: ${{ steps.sign.outputs.public-key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+      - run: uv run pytest -q .
+      - run: ../ci/install.sh cosign syft
+      - name: Build twice and expect the same bytes
+        run: |
+          mkdir -p out
+          uv run python evidence.py build out/app.tar.gz
+          uv run python evidence.py build "$RUNNER_TEMP/again.tar.gz"
+          sha256sum out/app.tar.gz "$RUNNER_TEMP/again.tar.gz"
+          cmp out/app.tar.gz "$RUNNER_TEMP/again.tar.gz"
+      - name: Describe and sign it with a key that lives only in this job
+        id: sign
+        run: |
+          COSIGN_PASSWORD="" cosign generate-key-pair --output-key-prefix "$RUNNER_TEMP/release"
+          uv run python evidence.py sign out/app.tar.gz \
+            --bundle out/app.bundle.json --key "$RUNNER_TEMP/release.key"
+          echo "public-key=$(base64 -w0 "$RUNNER_TEMP/release.pub")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: 05-supply-chain-evidence/out
+          retention-days: 7
+      - name: Tamper with it in six ways
+        run: uv run python drills.py
+
+  supply-chain-verify:
+    needs: supply-chain-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/install.sh cosign
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Verify, then run what was verified
+        env:
+          PUBLIC_KEY: ${{ needs.supply-chain-build.outputs.public-key }}
+        run: |
+          base64 -d <<< "$PUBLIC_KEY" > release.pub
+          python3 05-supply-chain-evidence/evidence.py verify release/app.tar.gz \
+            --bundle release/app.bundle.json --key release.pub
+          mkdir app && tar -xzf release/app.tar.gz -C app
+          PYTHONPATH=app/packages python3 app/status.py
+
+  supply-chain-attest:
+    # On a free plan GitHub stores attestations for public repositories only.
+    if: ${{ !github.event.repository.private && github.event_name == 'push' }}
+    needs: supply-chain-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/app.tar.gz
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify release/app.tar.gz --repo "$GITHUB_REPOSITORY"
+
+  gitops-drift-detector:
+    if: ${{ !inputs.project || inputs.project == '06' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: 06-gitops-drift-detector
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+      - run: uv run pytest -q .
+      - run: uv run python demo.py
+      - run: ../ci/install.sh kind kubectl
+      - run: kind create cluster --wait 90s --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+      - name: Drift in a real cluster
+        run: uv run ./cluster_check.sh "$RUNNER_TEMP/live"
